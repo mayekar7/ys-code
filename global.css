@@ -86,26 +86,20 @@ body {
 }
 
 
-/* ---------- 3. Text slide-up ---------- */
+/* ---------- 3. Text slide-up (word-by-word fade) ---------- */
 
-.reveal-line { display: block; }
-.reveal-char { will-change: opacity, transform; }
+.reveal-word { will-change: opacity; }
 
 /* Hidden until its animation starts (or until the JS fallback shows it) */
 [data-text-slide-up]:not(.tsu-show) { visibility: hidden; }
 
 
-/* ---------- 4. Gradual spacing ---------- */
+/* ---------- 4. Gradual spacing (heading rise + unblur) ---------- */
 
-[data-gradual-spacing] .gs-char {
-  display: inline-block;
-  will-change: transform, opacity;
-}
+.gs-line { will-change: transform, opacity, filter; }
 
-[data-gradual-spacing] .gs-word {
-  display: inline-block;
-  white-space: nowrap;
-}
+/* Hidden until its animation starts (or until the JS fallback shows it) */
+[data-gradual-spacing]:not(.gs-show) { visibility: hidden; }
 
 /* ---------- 5. Fade in (data-fade-in) ---------- */
 /* Hidden until global.js fades it in */
