@@ -166,7 +166,14 @@ function getScrollTarget() {
 })();
 
 
-/* ---------- 3. Text slide-up (IntersectionObserver) ---------- */
+/* ---------- 3. Text slide-up → word-by-word fade (IntersectionObserver) ----------
+   data-text-slide-up: the words fade in one after another (opacity only),
+   like the reference. Each word takes 0.54s; the gap between words is 24ms,
+   squeezed for long text so the last word always starts within 0.48s.
+   Optional attributes:
+     data-delay="0.3"      seconds to wait (default 0)
+     data-duration="0.54"  seconds per word (default 0.54)
+     data-stagger="0.024"  max seconds between words (default 0.024) */
 (function () {
   function showAll() {
     document.querySelectorAll("[data-text-slide-up]").forEach(function (el) {
@@ -177,47 +184,38 @@ function getScrollTarget() {
   function init() {
     gsap.registerPlugin(SplitText, CustomEase);
 
-    CustomEase.create("cssEase", "0.25,0.1,0.25,1");
+    /* Same curve as the reference: cubic-bezier(.25,.46,.45,.94) */
+    CustomEase.create("wordFade", "0.25,0.46,0.45,0.94");
 
     function playParagraph(el) {
-      const duration = parseFloat(el.getAttribute("data-duration")) || 1.15;
-      const delay = parseFloat(el.getAttribute("data-delay")) || 0;
-      const stagger = parseFloat(el.getAttribute("data-stagger")) || 0.0095;
-      const distance = parseFloat(el.getAttribute("data-distance")) || 0;
-
       if (!el.isConnected) return;
 
-      el.style.fontKerning = "none";
+      const duration = parseFloat(el.getAttribute("data-duration")) || 0.54;
+      const delay = parseFloat(el.getAttribute("data-delay")) || 0;
+      const maxStep = parseFloat(el.getAttribute("data-stagger")) || 0.024;
 
       const split = SplitText.create(el, {
-        type: "lines,chars",
-        linesClass: "reveal-line",
-        charsClass: "reveal-char"
+        type: "words",
+        wordsClass: "reveal-word"
       });
 
-      const tl = gsap.timeline({
-        onComplete: () => split.revert()
-      });
+      const words = split.words;
+      const step = Math.min(maxStep, 0.48 / Math.max(1, words.length - 1));
 
-      split.lines.forEach((line, lineIndex) => {
-        const chars = line.querySelectorAll(".reveal-char");
+      gsap.fromTo(
+        words,
+        { opacity: 0 },
+        {
+          opacity: 1,
+          duration: duration,
+          ease: "wordFade",
+          stagger: step,
+          delay: delay,
+          onComplete: () => split.revert()
+        }
+      );
 
-        chars.forEach((char, charIndex) => {
-          tl.fromTo(
-            char,
-            { opacity: 0, y: distance },
-            {
-              opacity: 1,
-              y: 0,
-              duration: duration,
-              ease: "cssEase"
-            },
-            delay + lineIndex * 0.32 + charIndex * stagger
-          );
-        });
-      });
-
-      /* Chars are already at opacity 0 (fromTo applies the start state
+      /* Words are already at opacity 0 (fromTo applies the start state
          immediately), so it is now safe to reveal the container. */
       el.classList.add("tsu-show");
     }
@@ -281,99 +279,117 @@ function getScrollTarget() {
 })();
 
 
-/* ---------- 4. Gradual spacing (IntersectionObserver) ---------- */
+/* ---------- 4. Gradual spacing → heading rise + unblur (IntersectionObserver) ----------
+   data-gradual-spacing: each line of the heading fades in while rising 22px
+   and going from a 2px blur to sharp, like the reference. 1.15s per line,
+   cubic-bezier(.22,.61,.36,1); the blur clears by 62% of the way;
+   each next line starts 0.12s after the previous one.
+   Optional attribute:
+     data-delay="0.3"   seconds to wait (default 0) */
 (function () {
-  function splitHeading(heading) {
-    const text = heading.textContent.trim();
-    heading.setAttribute("aria-label", text);
-    heading.textContent = "";
-
-    const fragment = document.createDocumentFragment();
-
-    text.split(/(\s+)/).forEach((part) => {
-      if (/^\s+$/.test(part)) {
-        fragment.appendChild(document.createTextNode(part));
-        return;
-      }
-
-      const word = document.createElement("span");
-      word.className = "gs-word";
-      word.setAttribute("aria-hidden", "true");
-
-      [...part].forEach((char) => {
-        const span = document.createElement("span");
-        span.className = "gs-char";
-        span.textContent = char;
-        word.appendChild(span);
-      });
-
-      fragment.appendChild(word);
+  function showAll() {
+    document.querySelectorAll("[data-gradual-spacing]").forEach(function (el) {
+      el.classList.add("gs-show");
     });
-
-    heading.appendChild(fragment);
-    return heading.querySelectorAll(".gs-char");
   }
 
-  function setup() {
+  function init() {
+    gsap.registerPlugin(SplitText, CustomEase);
+
+    /* Same curve as the reference: cubic-bezier(.22,.61,.36,1) */
+    CustomEase.create("headingRise", "0.22,0.61,0.36,1");
+
+    var DURATION = 1.15;
+    var BLUR_END = DURATION * 0.62;   /* blur is gone at 62% */
+    var LINE_GAP = 0.12;
+
+    function playHeading(heading) {
+      if (!heading.isConnected) return;
+
+      var delay = Number(heading.dataset.delay) || 0;
+
+      var split = SplitText.create(heading, {
+        type: "lines",
+        linesClass: "gs-line"
+      });
+
+      var tl = gsap.timeline({
+        delay: delay,
+        onComplete: function () { split.revert(); }
+      });
+
+      split.lines.forEach(function (line, i) {
+        var at = i * LINE_GAP;
+        tl.fromTo(line,
+          { opacity: 0, y: 22 },
+          { opacity: 1, y: 0, duration: DURATION, ease: "headingRise" },
+          at
+        );
+        tl.fromTo(line,
+          { filter: "blur(2px)" },
+          { filter: "blur(0px)", duration: BLUR_END, ease: "headingRise" },
+          at
+        );
+      });
+
+      /* Lines are already at opacity 0, so it is safe to reveal the heading */
+      heading.classList.add("gs-show");
+    }
+
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      showAll();
+      return;
+    }
+
     var headings = document.querySelectorAll("[data-gradual-spacing]");
     if (!headings.length) return;
 
-    var observer = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (!entry.isIntersecting) return;
-
-        var heading = entry.target;
-        observer.unobserve(heading);
-
-        // data-delay is measured in seconds. For example, data-delay="5"
-        // waits five seconds before starting the animation.
-        var delay = Number(heading.dataset.delay) || 0;
-
-        gsap.to(heading._gsChars, {
-          opacity: 1,
-          x: 0,
-          duration: 0.5,
-          stagger: 0.04,
-          delay: delay,
-          ease: "power2.out"
-        });
-      });
-    }, {
-      threshold: 0,
-      rootMargin: "0px 0px -15% 0px"
-    });
-
-    var ready = [];
-    headings.forEach(function (heading) {
-      if (heading.dataset.gsInitialized === "true") return;
-      heading.dataset.gsInitialized = "true";
-
-      var chars = splitHeading(heading);
-      heading._gsChars = chars;
-      gsap.set(chars, { opacity: 0, x: -20 });   // hidden straight away
-      ready.push(heading);
-    });
-
-    /* Start watching only once the page is revealed (see section 0) */
+    /* Start watching only once the page is revealed (see section 0).
+       Until then the heading stays hidden by the CSS rule. */
     whenRevealed(function () {
-      ready.forEach(function (heading) { observer.observe(heading); });
+      var observer = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          var heading = entry.target;
+          observer.unobserve(heading);
+          playHeading(heading);
+        });
+      }, {
+        threshold: 0,
+        rootMargin: "0px 0px -15% 0px"
+      });
+
+      headings.forEach(function (heading) {
+        if (heading.dataset.gsInitialized === "true") return;
+        heading.dataset.gsInitialized = "true";
+        observer.observe(heading);
+      });
     });
   }
 
   function start(tries) {
-    if (typeof gsap !== "undefined") {
-      setup();
+    if (
+      typeof gsap !== "undefined" &&
+      typeof SplitText !== "undefined" &&
+      typeof CustomEase !== "undefined"
+    ) {
+      var go = function () { init(); };
+      /* Wait for fonts so lines are measured with the right typeface */
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(go);
+      } else {
+        go();
+      }
     } else if (tries < 50) {
-      setTimeout(function () {
-        start(tries + 1);
-      }, 100);
+      setTimeout(function () { start(tries + 1); }, 100);
+    } else {
+      /* Libraries never loaded: don't leave headings invisible */
+      showAll();
     }
   }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", function () {
-      start(0);
-    });
+    document.addEventListener("DOMContentLoaded", function () { start(0); });
   } else {
     start(0);
   }
