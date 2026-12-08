@@ -703,29 +703,76 @@
 
 
 
-  const swiperMulti = new Swiper('.swiper-container', {
-    slidesPerView: 'auto',
-    centeredSlides: true,
-    loop: true,
-    speed: 800,
-    spaceBetween: 40,
+/* ---------- Testimonial slider ----------
+   Swiper 11's loop needs more cards than fit on screen on BOTH sides.
+   With 10 auto-width cards it runs short when going back (skips cards, leaves a gap),
+   so one hidden copy of the set is added. Dots still show one per real testimonial. */
+(function () {
+  function init() {
+    var el = document.querySelector('.swiper-container');
+    if (!el || !window.Swiper) return;
+    if (el.swiper) el.swiper.destroy(true, true);
 
-    navigation: {
-      nextEl: '.swiper-button-next',
-      prevEl: '.swiper-button-prev',
-    },
+    var wrapper = el.querySelector('.swiper-wrapper');
+    var originals = [].slice.call(wrapper.children);
+    var N = originals.length;
+    if (!N) return;
 
-    pagination: {
-      el: '.swiper-pagination',
-      clickable: true,
-    },
+    originals.forEach(function (slide) {
+      var copy = slide.cloneNode(true);
+      copy.setAttribute('aria-hidden', 'true');
+      copy.classList.add('is-loop-copy');
+      copy.querySelectorAll('a, button, [tabindex]').forEach(function (a) { a.setAttribute('tabindex', '-1'); });
+      wrapper.appendChild(copy);
+    });
 
-    breakpoints: {
-      480: {
-        spaceBetween: 10
-      },
-      768: {
-        spaceBetween: 25
+    var pag = document.querySelector('.swiper-pagination');
+    var dots = [];
+    var sw;
+    function current() { return sw.realIndex % N; }
+    function go(i) {
+      var d = ((i - current()) % N + N) % N;
+      if (d > N / 2) d -= N;                       // shortest way round
+      sw.slideToLoop((sw.realIndex + d + 2 * N) % (2 * N));
+    }
+    if (pag) {
+      pag.innerHTML = '';
+      pag.classList.add('swiper-pagination-bullets', 'swiper-pagination-horizontal', 'swiper-pagination-clickable');
+      for (var i = 0; i < N; i++) {
+        (function (i) {
+          var b = document.createElement('span');
+          b.className = 'swiper-pagination-bullet';
+          b.setAttribute('role', 'button');
+          b.setAttribute('aria-label', 'Go to testimonial ' + (i + 1));
+          b.tabIndex = 0;
+          b.addEventListener('click', function () { go(i); });
+          b.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(i); }
+          });
+          pag.appendChild(b);
+          dots.push(b);
+        })(i);
       }
     }
-  });
+
+    sw = new Swiper(el, {
+      slidesPerView: 'auto',
+      centeredSlides: true,
+      loop: true,
+      loopPreventsSliding: false,   // quick repeated clicks all count
+      speed: 800,
+      spaceBetween: 40,
+      navigation: { nextEl: '.swiper-button-next', prevEl: '.swiper-button-prev' },
+      breakpoints: { 480: { spaceBetween: 10 }, 768: { spaceBetween: 25 } }
+    });
+
+    function paint() {
+      var c = current();
+      dots.forEach(function (b, i) { b.classList.toggle('swiper-pagination-bullet-active', i === c); });
+    }
+    sw.on('slideChange', paint);
+    paint();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
