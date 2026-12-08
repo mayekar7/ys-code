@@ -759,7 +759,8 @@
       slidesPerView: 'auto',
       centeredSlides: true,
       loop: true,
-      loopPreventsSliding: false,   // quick repeated clicks all count
+      loopPreventsSliding: false, 
+      resizeObserver: false, // quick repeated clicks all count
       speed: 800,
       spaceBetween: 40,
       navigation: { nextEl: '.swiper-button-next', prevEl: '.swiper-button-prev' },
